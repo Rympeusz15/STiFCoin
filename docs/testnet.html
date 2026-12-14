@@ -1,0 +1,77 @@
+<!doctype html><html lang="pl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>STiFCoin • Testnet</title>
+<style>body{background:#0b141a;color:#ecf5f4;font:1rem system-ui;max-width:920px;margin:auto;padding:1.5rem}section{border:1px solid #335254;background:#14272a;padding:1rem 1.4rem;margin:1rem 0;border-radius:1rem}strong{color:#7df6ca}button,input{font:inherit;padding:.65rem;background:#0b141a;border:1px solid #52726e;border-radius:.5rem;color:inherit}input{display:block;width:95%;margin:.3rem 0 .9rem}button{cursor:pointer}code,pre{overflow-wrap:anywhere;white-space:pre-wrap}summary{cursor:pointer;padding:.4rem}small{color:#a7bfbc}output{display:block;margin:.7rem 0}</style>
+<h1>STiFCoin <strong>Testnet</strong></h1>
+<p>Testowe STIF bez wartości pieniężnej. Zasilenie portfela jest możliwe tylko podpisanym przelewem ze skarbca.</p>
+<section><h2>Połączenie z węzłem testnetu</h2><form id="connect"><label>Adres HTTPS API<input name="rpc" type="url" placeholder="https://…" required></label><button>Połącz</button></form><output id="connection" role="status">Brak podłączonego serwera testnetu.</output><small>GitHub Pages wyświetla portfel i bloki. Nie wytwarza bloków i nie przechowuje sald.</small></section><section><h2>Twój portfel</h2><button id="new" disabled>Utwórz portfel w tej przeglądarce</button><output id="account">—</output><code id="address"></code><p><small>Klucz pozostaje w tej przeglądarce. Nie czyść danych witryny. Ten prototyp nie ma kopii zapasowej klucza.</small></p><form id="send"><label>Adres odbiorcy<input name="dest" maxlength="64" required></label><label>Kwota STIF<input name="amount" inputmode="decimal" required></label><button disabled>Podpisz i wyślij</button></form><output role="status" id="msg"></output></section>
+<section><h2>Eksplorator bloków</h2><output id="status">Czeka na połączenie</output><code id="genesis"></code><div id="blocks"></div><p><a id="raw" hidden style="color:#7df6ca">Pełna historia JSON</a></p></section>
+<script>
+const e=id=>document.getElementById(id),hex=buf=>Array.from(new Uint8Array(buf),b=>b.toString(16).padStart(2,'0')).join(''),money=n=>(n/1e5).toLocaleString('pl-PL',{minimumFractionDigits:5,maximumFractionDigits:5})
+const db=new Promise((ok,no)=>{const q=indexedDB.open('STIF-TESTNET-V1',1);q.onupgradeneeded=()=>q.result.createObjectStore('key');q.onsuccess=()=>ok(q.result);q.onerror=()=>no(Error('Nie można otworzyć portfela przeglądarki.'))})
+async function load(id){
+ const connection=await db
+ return new Promise((ok,no)=>{const r=connection.transaction('key').objectStore('key').get(id);r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})
+}
+async function add(id,key){
+ const connection=await db
+ return new Promise((ok,no)=>{const t=connection.transaction('key','readwrite');t.objectStore('key').add(key,id);t.oncomplete=ok;t.onabort=()=>no(t.error)})
+}
+let network,key,addr,head,busy=false,rpc=null,ready=false
+const netPattern=/^[0-9a-f]{64}$/
+async function api(path,body){
+ if(!rpc)throw Error('Podaj adres serwera testnetu.')
+ const r=await fetch(new URL(path,rpc),{redirect:'error',signal:AbortSignal.timeout(6000),cache:'no-store',method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined})
+ const j=await r.json();if(!r.ok)throw Error(j.error||'Błąd węzła');return j
+}
+function row(tag,txt){const n=document.createElement(tag);n.textContent=txt;return n}
+async function refresh(){
+ try{
+  if(!rpc)return
+  const s=await api('status')
+  if(!netPattern.test(s.network)||!netPattern.test(s.head)||!Number.isSafeInteger(s.height)||s.height<0)throw Error('To nie jest zgodny węzeł STiFCoin.')
+  if(s.network!==network){network=s.network;key=await load(network);addr=key&&hex(await crypto.subtle.exportKey('raw',key.publicKey))}
+  ready=true;e('new').disabled=!!addr
+  e('connection').textContent='Połączono z '+rpc.host
+  e('raw').href=new URL('chain',rpc).href;e('raw').hidden=false
+  e('address').textContent=addr||''
+  e('account').textContent=addr?money((await api('account/'+addr)).balance)+' STIF':'Nie utworzono portfela'
+  e('send').querySelector('button').disabled=!addr||busy
+  e('status').textContent='Wysokość: '+s.height+' · Połączono'
+  e('genesis').textContent='Sieć: '+network
+  if(s.head!==head){
+   const {blocks,network:blockNetwork}=await api('chain'); if(blockNetwork!==network||!Array.isArray(blocks))throw Error('Historia pochodzi z innej sieci.');const open=new Set([...e('blocks').querySelectorAll('details[open]')].map(x=>x.dataset.id))
+   e('blocks').replaceChildren(...blocks.slice(-20).reverse().map(([h,b,v])=>{
+    const d=row('details','');d.dataset.id=h;d.open=open.has(h)
+    d.append(row('summary','#'+b[1]+' · '+b[4].length+' transakcji · '+v.length+'/4 głosów'),row('code','Blok: '+h+'\nPoprzedni: '+b[2]+'\nStan: '+b[5]),...b[4].map(t=>row('p',t[1]+' → '+t[2]+' · '+money(t[3])+' STIF')))
+    return d
+   }));head=s.head
+  }
+ }catch(err){ready=false;e('new').disabled=true;e('send').querySelector('button').disabled=true;e('raw').hidden=true;e('connection').textContent='Brak połączenia. Sprawdź adres i dostępność API.';e('status').textContent=err.message}
+}
+e('new').onclick=async ()=>{try{if(!ready||!network)throw Error('Brak połączenia');const k=await crypto.subtle.generateKey('Ed25519',false,['sign','verify']);await add(network,k);key=k;addr=hex(await crypto.subtle.exportKey('raw',key.publicKey));await refresh()}catch(x){e('msg').textContent=x.message}}
+e('send').onsubmit=async ev=>{
+ ev.preventDefault();if(busy)return;busy=true;e('send').querySelector('button').disabled=true
+ try{
+  if(!ready||!addr)throw Error('Połącz się z serwerem i utwórz portfel')
+  const f=ev.target.elements,to=f.dest.value.trim().toLowerCase(),value=f.amount.value.trim()
+  if(!/^[0-9a-f]{64}$/.test(to)||!/^\d{1,6}(?:[.,]\d{1,5})?$/.test(value))throw Error('Niepoprawny adres lub kwota')
+  const [w,p='']=value.split(/[.,]/),n=Number(w)*1e5+Number(p.padEnd(5,'0'))
+  const {nonce}=await api('account/'+addr),body=[network,addr,to,n,nonce+1]
+  const sig=await crypto.subtle.sign('Ed25519',key.privateKey,new TextEncoder().encode(JSON.stringify(body)))
+  const result=await api('tx',[...body,hex(sig)]);e('msg').textContent='W kolejce: '+result.txid;ev.target.reset()
+ }catch(err){e('msg').textContent=err.message}finally{busy=false;await refresh()}
+}
+e('connect').onsubmit=async ev=>{
+ ev.preventDefault();if(busy)return
+ const form=ev.target, button=form.querySelector('button')
+ try{
+  button.disabled=true;const u=new URL(form.elements.rpc.value.trim())
+  if(u.protocol!=='https:'||u.username||u.password||u.search||u.hash)throw Error('Podaj adres HTTPS bez danych logowania.')
+  if(!u.pathname.endsWith('/'))u.pathname+='/'
+  rpc=u;ready=false;network=key=addr=head=undefined
+  e('address').textContent='';e('account').textContent='—';e('blocks').replaceChildren()
+  e('connection').textContent='Łączenie…';e('new').disabled=true;e('raw').hidden=true
+  await refresh()
+ }catch(err){e('connection').textContent=err.message}finally{button.disabled=false}
+}
+setInterval(()=>{if(rpc)refresh()},5000)
+</script></html>
