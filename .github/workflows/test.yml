@@ -1,0 +1,49 @@
+name: STiFCoin
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  setup:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rozpakuj projekt STiFCoin
+        run: |
+          set -eu
+          [ ! -e ledger.js ] || exit 0
+          test "$(git hash-object README.md)" = d741b6dc66c17f385f46b12133076d5670d315a4
+          echo '032ca306bcfcb243226d6d2ccdd2ab19a5dd071d7a41f47494066cb9c4d7c35c  STiFCoin-GitHub.zip' | sha256sum -c -
+          for f in .gitignore genesis.json index.html ledger.test.js package.json server.js START.bat; do test ! -e "$f"; done
+          unzip -o STiFCoin-GitHub.zip -x '.github/*'
+          git add .gitignore README.md genesis.json index.html ledger.js ledger.test.js package.json server.js START.bat
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "STiFCoin 0.1 - pliki projektu"
+          git push origin HEAD:main
+
+  tests:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Testy STiFCoin
+        run: |
+          if [ ! -e ledger.js ]; then
+            echo '032ca306bcfcb243226d6d2ccdd2ab19a5dd071d7a41f47494066cb9c4d7c35c  STiFCoin-GitHub.zip' | sha256sum -c - || exit 1
+            unzip -o STiFCoin-GitHub.zip -x '.github/*'
+          fi
+          node --test ledger.test.js
