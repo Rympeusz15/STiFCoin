@@ -5,6 +5,7 @@
 <section><h2>Połączenie z węzłem testnetu</h2><form id="connect"><label>Adres HTTPS API<input name="rpc" type="url" placeholder="https://…" required></label><button>Połącz</button></form><output id="connection" role="status">Brak podłączonego serwera testnetu.</output><small>GitHub Pages wyświetla portfel i bloki. Nie wytwarza bloków i nie przechowuje sald.</small></section><section><h2>Twój portfel</h2><button id="new" disabled>Utwórz portfel w tej przeglądarce</button><output id="account">—</output><code id="address"></code><p><small>Klucz pozostaje w tej przeglądarce. Nie czyść danych witryny. Ten prototyp nie ma kopii zapasowej klucza.</small></p><form id="send"><label>Adres odbiorcy<input name="dest" maxlength="64" required></label><label>Kwota STIF<input name="amount" inputmode="decimal" required></label><button disabled>Podpisz i wyślij</button></form><output role="status" id="msg"></output></section>
 <section><h2>Eksplorator bloków</h2><output id="status">Czeka na połączenie</output><code id="genesis"></code><div id="blocks"></div><p><a id="raw" hidden style="color:#7df6ca">Pełna historia JSON</a></p></section>
 <script>
+const viewer=crypto.randomUUID()
 const e=id=>document.getElementById(id),hex=buf=>Array.from(new Uint8Array(buf),b=>b.toString(16).padStart(2,'0')).join(''),money=n=>(n/1e5).toLocaleString('pl-PL',{minimumFractionDigits:5,maximumFractionDigits:5})
 const db=new Promise((ok,no)=>{const q=indexedDB.open('STIF-TESTNET-V1',1);q.onupgradeneeded=()=>q.result.createObjectStore('key');q.onsuccess=()=>ok(q.result);q.onerror=()=>no(Error('Nie można otworzyć portfela przeglądarki.'))})
 async function load(id){
@@ -26,7 +27,7 @@ function row(tag,txt){const n=document.createElement(tag);n.textContent=txt;retu
 async function refresh(){
  try{
   if(!rpc)return
-  const s=await api('status')
+  const s=await api('status?viewer='+viewer)
   if(!netPattern.test(s.network)||!netPattern.test(s.head)||!Number.isSafeInteger(s.height)||s.height<0)throw Error('To nie jest zgodny węzeł STiFCoin.')
   if(s.network!==network){network=s.network;key=await load(network);addr=key&&hex(await crypto.subtle.exportKey('raw',key.publicKey))}
   ready=true;e('new').disabled=!!addr
@@ -73,5 +74,6 @@ e('connect').onsubmit=async ev=>{
   await refresh()
  }catch(err){e('connection').textContent=err.message}finally{button.disabled=false}
 }
+addEventListener('pagehide',()=>{if(rpc)fetch(new URL('status?leave='+viewer,rpc),{keepalive:true}).catch(()=>{})})
 setInterval(()=>{if(rpc)refresh()},5000)
 </script></html>
