@@ -1,49 +1,28 @@
-# STiFCoin • 0.1
+# Biblioteka szkolna
 
-Lokalny symulator skarbca i bloków. Na starcie skarbiec zawiera 100 000,00000 STIF. Możesz rozdzielać jednostki, oglądać podpisy i eksportować historię. Program nie wysyła pieniędzy, nie łączy się z giełdą ani z publiczną siecią. STIF to roboczy symbol.
+Lokalny system biblioteczny. Rejestruje uczniów i książki, obsługuje wypożyczenia i zwroty po kodach kreskowych oraz zapisuje operacje w podpisanych blokach. Aplikacja nie obsługuje już sald ani nowych przelewów.
 
-## Pierwsze uruchomienie
+## Uruchomienie
 
-1. Rozpakuj całe archiwum. Zainstaluj [Node.js 24 LTS](https://nodejs.org/) lub nowszą wersję LTS. Projekt nie wymaga instalacji pakietów npm.
-2. W Windows kliknij dwukrotnie **START.bat**. Na innych systemach otwórz terminal w katalogu z plikiem package.json i wykonaj `node server.js`.
-3. Skopiuj cały adres wyświetlony w terminalu, razem z częścią po znaku #. Wklej go w przeglądarce na tym samym komputerze. Zachowaj link dla siebie. Po ponownym uruchomieniu będzie inny.
-4. Wpisz odbiorcę Ola_01 i kwotę 0,00001. Kliknij **Dodaj do kolejki**. Dostępne środki spadną do 99 999,99999 STIF. W ciągu około minuty pojawi się saldo odbiorcy.
-5. Zatrzymaj serwer przez Ctrl+C. Po ponownym uruchomieniu salda i kolejka zostaną odtworzone. Uruchamiaj tylko jedną instancję w danym folderze.
+1. Zainstaluj Node.js 22 lub nowszy.
+2. W Windows uruchom `START.bat`. W innym systemie wykonaj `node server.js` w katalogu projektu.
+3. Otwórz prywatny adres wyświetlony w terminalu. Panel działa tylko lokalnie i nie powinien być udostępniany do internetu.
 
-Nie otwieraj index.html bezpośrednio. Panel korzysta z lokalnego serwera. GitHub Pages nie uruchamia tego serwera.
+## Kody i obieg książek
 
-## Wypłata zbiorcza
+- `U-0008748` — uczeń.
+- `STIF-0002759` — książka.
 
-Rozwiń „Dodaj kolejnych odbiorców”. Pola pojedynczego przelewu możesz zostawić puste. Przykład listy
+Kod ucznia ma format `U-` i siedem cyfr, a kod książki `STIF-` i siedem cyfr. Gdy skaner wpisze pełny kod, strona rozpozna go od razu, doda wpis do kolejki i przejdzie do nowej linii — skaner nie musi wysyłać Enter. W obiegu wybierz wypożyczenie albo zwrot i zeskanuj kody ucznia oraz książki w dowolnej kolejności. Po drugim skanie operacja trafia automatycznie do kolejki. Książki nie można wydać ponownie przed zwrotem, a zwrot musi wykonać uczeń, któremu ją wydano.
 
-```text
-Ola_01 25,50
-Jan_02 10
-Tomek-03 0.00001
-```
+Portfel biblioteki rozpoczyna z rezerwą 100 tokenów. Każdy zarejestrowany uczeń ma własne saldo początkowe 0. Za poprawny zwrot uczeń dostaje 1 token z portfela biblioteki. W zakładce Waluta uczniowie mogą przekazywać sobie całe tokeny; nadawca musi mieć wystarczające saldo. Zwrot i transfer nagrody są zapisywane razem w bloku; wpis transferu zawiera numer `T-...`, nadawcę, odbiorcę, kwotę, czas i numer zwrotu `R-...`. Gdy rezerwa się wyczerpie, zwrot nadal zostanie zarejestrowany, ale bez nagrody.
 
-Identyfikator ma od 2 do 32 znaków. Zacznij od litery alfabetu łacińskiego lub cyfry. Dozwolone są także myślnik i podkreślenie. Wielkość liter ma znaczenie. Nazwy wskazują lokalne konta bez kluczy użytkowników. Powtórzenie odbiorcy oznacza kolejną wypłatę. Błąd jednej pozycji odrzuca całą nową listę. Limit kolejki wynosi 1000 przelewów.
+Aby dodać wiele uczniów i książek do tego samego bloku, użyj formularza listy i wpisz jeden kod w każdym wierszu. Cała lista jest sprawdzana i trafia do kolejki atomowo; limit kolejki wynosi 10 000 operacji.
 
-## Współpraca na GitHubie
+Zwykły czytnik USB, który wpisuje skanowany kod jak klawiatura, działa bez dodatkowej konfiguracji. Można też wpisywać kody ręcznie. Stan biblioteki odtwarza się z historii bloków po restarcie. Eksport historii JSON jest przeznaczony do przeglądania, a nie do przywracania serwera.
 
-Utwórz puste repozytorium i wgraj zawartość rozpakowanego folderu przed pierwszym uruchomieniem. W katalogu głównym powinny być widoczne m.in. README.md, server.js, genesis.json oraz package.json. Sprawdź obecność .gitignore i .github/workflows/test.yml. Jeśli przeglądarka pominie ukryte pliki, dodaj je osobno przez Create new file, zachowując ścieżki.
+## Historia i dane
 
-Każdy współpracownik pracuje na swojej gałęzi i zgłasza pull request. Uruchom `node --test` przed wysłaniem zmian. Dołączona konfiguracja GitHub Actions wykonuje testy po wysłaniu zmian i przy pull requestach, jeśli Actions są włączone.
+Blok tworzy się natychmiast po zapisaniu operacji; pustych bloków nie ma. Lista z wieloma kodami tworzy jeden blok ze wszystkimi operacjami z tej listy. Łańcuch korzysta z SHA-256 i lokalnych podpisów Ed25519. Serwer sprawdza zapisaną historię co 3 sekundy i przed każdą nową operacją; przy wykryciu zmiany pokazuje błąd integralności i wstrzymuje zapisy. Dane, w tym demonstracyjne klucze podpisywania, przechowywane są w `data/local.json` w postaci jawnej. Nie udostępniaj tego pliku i nie dodawaj go do publicznego repozytorium. Istniejące bloki ze starszymi operacjami STIF pozostają w historii dla zachowania jej ciągłości; interfejs i serwer nie tworzą nowych przelewów.
 
-GitHub współdzieli kod. Każda kopia uruchomiona przez inną osobę ma osobny skarbiec, klucze i historię. Nie wysyłaj folderu data, prywatnego linku ani rzeczywistych kluczy. Przy ręcznym przesyłaniu nie polegaj na .gitignore.
-
-## Model działania i ograniczenia
-
-- genesis.json ustala 10 000 000 000 jednostek bazowych. Dokładność pięciu miejsc jest również zapisana w logice i interfejsie. Nie zmieniaj konfiguracji dla istniejącej historii.
-- Co 60 sekund pracy serwera powstaje blok, również pusty. Uśpienie lub zatrzymanie komputera wstrzymuje proces. Serwer nie uzupełnia pominiętych bloków.
-- ledger.js wiąże bloki przez SHA-256 i sprawdza podpisy Ed25519. Cztery lokalne klucze mają przykładowe wagi 40, 30, 20, 10. Wymagane jest ponad 2/3 wagi. Jeden proces podpisuje wszystkimi kluczami. Nie ma rzeczywistego stakingu, niezależnych węzłów ani rozproszonego konsensusu.
-- Bez prowizji, nagród i dalszej emisji w tej wersji. Ostateczne zasady ekonomiczne pozostają do ustalenia.
-- data/local.json przechowuje całą historię oraz klucze demonstracyjne w postaci jawnej. Osoba z dostępem do pliku może przepisać historię. Zapis całej historii przy każdej zmianie jest przeznaczony do krótkich demonstracji. Eksport JSON pomija klucze i oczekujące przelewy. Nie jest kopią do odtworzenia serwera.
-- Nie wystawiaj portu 8787 do internetu. Nie używaj prawdziwych danych finansowych. Aby zacząć od nowa, zatrzymaj program i rozpakuj czysty ZIP do innego katalogu.
-
-## Kolejne prace
-
-1. Uzgodnić podaż maksymalną, podział skarbca, opłaty i nagrody.
-2. Zaprojektować osobny łańcuch Cosmos SDK / CometBFT z niezależnymi walidatorami i rzeczywistym stakingiem. Obecny prototyp działa w Node.js bez Cosmos SDK.
-3. Dodać portfele użytkowników, podpisy przelewów, ochronę przed powtórzeniem transakcji i wielopodpis skarbca.
-4. Przed publicznym uruchomieniem sprawdzić zachowanie przy awariach, wykonać audyt i zatwierdzić osobny stan początkowy. Lokalne salda nie przechodzą automatycznie do sieci.
+Для разработки: `node --test`.
